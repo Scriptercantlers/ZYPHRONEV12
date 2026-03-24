@@ -1,0 +1,1229 @@
+-- === [ ZYPHRON OVERLAY: SCREEN TOP RIGHT ] ===
+task.spawn(function()
+    local coreGui = game:GetService("CoreGui")
+    
+    -- Создаем отдельный GUI для надписи на экране
+    local OverlayGui = Instance.new("ScreenGui")
+    OverlayGui.Name = "ZyphronOverlay"
+    OverlayGui.DisplayOrder = 999 -- Поверх всех окон
+    -- Пытаемся засунуть в CoreGui, если нет — в PlayerGui
+    local success = pcall(function() OverlayGui.Parent = coreGui end)
+    if not success then OverlayGui.Parent = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui") end
+
+    -- Главное название Zyphron
+    local ZyphronTitle = Instance.new("TextLabel")
+    ZyphronTitle.Size = UDim2.new(0, 200, 0, 30)
+    ZyphronTitle.Position = UDim2.new(1, -210, 0, 10) -- Правый верхний угол экрана
+    ZyphronTitle.BackgroundTransparency = 1
+    ZyphronTitle.Text = "Zyphron"
+    ZyphronTitle.Font = Enum.Font.Arcade -- Тот самый Minecraft шрифт
+    ZyphronTitle.TextSize = 28
+    ZyphronTitle.TextColor3 = Color3.fromRGB(255, 0, 0)
+    ZyphronTitle.TextXAlignment = Enum.TextXAlignment.Right
+    ZyphronTitle.Parent = OverlayGui
+
+    -- Версия v12.3 zyphron под ним
+    local VersionTag = Instance.new("TextLabel")
+    VersionTag.Size = UDim2.new(0, 200, 0, 20)
+    VersionTag.Position = UDim2.new(1, -210, 0, 35)
+    VersionTag.BackgroundTransparency = 1
+    VersionTag.Text = "v12.3 zyphron"
+    VersionTag.Font = Enum.Font.Arcade
+    VersionTag.TextSize = 14
+    VersionTag.TextColor3 = Color3.fromRGB(200, 200, 200) -- Светло-серый, чтобы было видно на фоне неба
+    VersionTag.TextXAlignment = Enum.TextXAlignment.Right
+    VersionTag.Parent = OverlayGui
+
+    -- Цикл радуги
+    local h = 0
+    while task.wait(0.04) do
+        ZyphronTitle.TextColor3 = Color3.fromHSV(h, 0.8, 1)
+        h = h + 0.01
+        if h > 1 then h = 0 end
+    end
+end)
+-- === [ КОНЕЦ БЛОКА ] ===
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local Camera = workspace.CurrentCamera
+local LocalPlayer = Players.LocalPlayer
+local Mouse = LocalPlayer:GetMouse()
+local Debris = game:GetService("Debris")
+
+-- Звуковой движок
+local function PlayUISound(id, pitch, vol)
+    local s = Instance.new("Sound")
+    s.SoundId = "rbxassetid://" .. id
+    s.PlaybackSpeed = pitch or 1
+    s.Volume = vol or 1
+    s.Parent = workspace
+    s:Play()
+    Debris:AddItem(s, 5)
+end
+
+-- МУЗЫКА И АУДИО ЭФФЕКТЫ
+local BGM = Instance.new("Sound")
+BGM.SoundId = "rbxassetid://125332244898885"
+BGM.PlaybackSpeed = 1
+BGM.Looped = true
+BGM.Volume = 0.2
+BGM.Parent = workspace
+BGM:Play()
+
+local TP_Sound = Instance.new("Sound")
+TP_Sound.SoundId = "rbxassetid://124991051518074"
+TP_Sound.Volume = 2
+TP_Sound.Parent = workspace
+
+local ParadiseMusic = Instance.new("Sound")
+ParadiseMusic.SoundId = "rbxassetid://1844070003"
+ParadiseMusic.Looped = true
+ParadiseMusic.Volume = 0.5
+ParadiseMusic.Parent = workspace
+
+-- === ТАБЛИЦА НАСТРОЕК ===
+local Toggles = {
+    ESP_Enabled = false, Cube_ESP = false, Cube_Outline = false, Name_ESP = false, Distance_ESP = false, Weapon_ESP = false, HP_ESP = false,
+    Visual_esp = false, Tracers = false, skeleton_esp = false,
+    Aimbot = false, Wall_Check = false, Smoothness = 0.5, FOV_Size = 150, Big_Head = false, Head_Size = 5, Head_Collision = false,
+    Safe_Life = false, Safe_HP = 10,
+    Speed_Hack = false, Run_Speed = 50, Inf_Jump = false, Noclip = false, Swim_Sky = false, Swim_Speed = 50, Spin_Hack = false,
+    Loot_Aura = false, Fast_Collect = false, Loot_Distance = 50, Loot_Check = false,
+    Head_Color = Color3.new(1, 1, 1), ESP_Color = Color3.new(1, 1, 1),
+    Damage_Notify = false, Headshot_Sound = false,
+    No_Fall = false, Always_Morning = false, No_Fog = false,
+    Radar = false, Radar_Distance = 500,
+    Rainbow_Hat = false -- ДОБАВЛЕНО: функция радужной шляпы
+}
+
+-- ПЕРЕМЕННЫЕ ДЛЯ СТРИМЕР МОДА (ДОБАВЛЕНО)
+local StreamerEnabled = false
+local SavedSettings = {}
+local OriginalBGMVol = 0.2
+
+local LockedTarget = nil
+local SpyingTarget = nil
+
+-- === UI ОСНОВА ===
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "CustomModMenu"
+local success, err = pcall(function() ScreenGui.Parent = game:GetService("CoreGui") end)
+if not success then ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+ScreenGui.ResetOnSpawn = false
+
+local LeaveSafeBtn = Instance.new("TextButton")
+LeaveSafeBtn.Size = UDim2.new(0, 200, 0, 50)
+LeaveSafeBtn.Position = UDim2.new(0.5, -100, 0.5, -25)
+LeaveSafeBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 50)
+LeaveSafeBtn.Text = "Leave safe zone"
+LeaveSafeBtn.TextColor3 = Color3.new(1, 1, 1)
+LeaveSafeBtn.Font = Enum.Font.Code
+LeaveSafeBtn.TextSize = 20
+LeaveSafeBtn.Visible = false
+LeaveSafeBtn.ZIndex = 50
+LeaveSafeBtn.Parent = ScreenGui
+
+local UICornerLeave = Instance.new("UICorner")
+UICornerLeave.CornerRadius = UDim.new(0, 10)
+UICornerLeave.Parent = LeaveSafeBtn
+
+local BlackFogFrame = Instance.new("Frame")
+BlackFogFrame.Size = UDim2.new(1, 0, 1, 0)
+BlackFogFrame.BackgroundColor3 = Color3.new(0, 0, 0)
+BlackFogFrame.BackgroundTransparency = 1
+BlackFogFrame.ZIndex = 100
+BlackFogFrame.Parent = ScreenGui
+
+local DamageLabel = Instance.new("TextLabel")
+DamageLabel.Size = UDim2.new(1, 0, 0, 50)
+DamageLabel.Position = UDim2.new(0, 0, 0.45, 0)
+DamageLabel.BackgroundTransparency = 1
+DamageLabel.TextColor3 = Color3.new(1, 1, 1)
+DamageLabel.TextStrokeTransparency = 0
+DamageLabel.Font = Enum.Font.Code
+DamageLabel.TextSize = 25
+DamageLabel.Text = ""
+DamageLabel.Visible = false
+DamageLabel.Parent = ScreenGui
+
+local OpenButton = Instance.new("ImageButton")
+OpenButton.Size = UDim2.new(0, 50, 0, 50)
+OpenButton.Position = UDim2.new(0, 20, 0, 20)
+OpenButton.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+OpenButton.Image = "rbxassetid://110171903172799"
+OpenButton.Parent = ScreenGui
+OpenButton.ClipsDescendants = true
+
+local UICornerBtn = Instance.new("UICorner")
+UICornerBtn.CornerRadius = UDim.new(0, 10)
+UICornerBtn.Parent = OpenButton
+
+local UIStrokeBtn = Instance.new("UIStroke")
+UIStrokeBtn.Color = Color3.new(0, 0, 0)
+UIStrokeBtn.Thickness = 2
+UIStrokeBtn.Parent = OpenButton
+
+-- Перетаскивание кнопки
+local dragging, dragInput, dragStart, startPos
+OpenButton.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true;
+        dragStart = input.Position; startPos = OpenButton.Position
+    end
+end)
+OpenButton.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then dragInput = input end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if input == dragInput and dragging then
+        local delta = input.Position - dragStart
+        OpenButton.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragging = false end
+end)
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 600, 0, 400)
+MainFrame.Position = UDim2.new(0.5, -300, 0.5, -200)
+MainFrame.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
+MainFrame.BorderSizePixel = 0
+MainFrame.Visible = false
+MainFrame.Parent = ScreenGui
+
+local TetoImage = Instance.new("ImageLabel")
+TetoImage.Size = UDim2.new(0, 100, 0, 24)
+TetoImage.Position = UDim2.new(0, 5, 0, 0)
+TetoImage.BackgroundTransparency = 1
+TetoImage.Image = "rbxassetid://73682999093758"
+TetoImage.Parent = MainFrame
+
+local CloseX = Instance.new("TextButton")
+CloseX.Size = UDim2.new(0, 30, 0, 25)
+CloseX.Position = UDim2.new(1, -35, 0, 0)
+CloseX.BackgroundTransparency = 1
+CloseX.Text = "X"
+CloseX.TextColor3 = Color3.fromRGB(255, 50, 50)
+CloseX.TextSize = 25
+CloseX.Font = Enum.Font.Code
+CloseX.Parent = MainFrame
+CloseX.MouseButton1Click:Connect(function() MainFrame.Visible = false end)
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Color = Color3.fromRGB(40, 40, 40)
+MainStroke.Parent = MainFrame
+
+local TopLine = Instance.new("Frame")
+TopLine.Size = UDim2.new(1, 0, 0, 2)
+TopLine.Position = UDim2.new(0, 0, 0, 25)
+TopLine.BackgroundColor3 = Color3.new(1, 1, 1)
+TopLine.BorderSizePixel = 0
+TopLine.Parent = MainFrame
+local TopGradient = Instance.new("UIGradient")
+TopGradient.Color = ColorSequence.new{
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)), ColorSequenceKeypoint.new(0.2, Color3.fromRGB(255, 255, 0)),
+    ColorSequenceKeypoint.new(0.4, Color3.fromRGB(0, 255, 0)), ColorSequenceKeypoint.new(0.6, Color3.fromRGB(0, 255, 255)),
+    ColorSequenceKeypoint.new(0.8, Color3.fromRGB(0, 0, 255)), ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 255))
+}
+TopGradient.Parent = TopLine
+
+local Sidebar = Instance.new("Frame")
+Sidebar.Size = UDim2.new(0, 120, 1, -27)
+Sidebar.Position = UDim2.new(0, 0, 0, 27)
+Sidebar.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+Sidebar.BorderSizePixel = 0
+Sidebar.Parent = MainFrame
+local SidebarStroke = Instance.new("UIStroke")
+SidebarStroke.Color = Color3.fromRGB(40, 40, 40)
+SidebarStroke.Parent = Sidebar
+
+local SidebarList = Instance.new("UIListLayout")
+SidebarList.SortOrder = Enum.SortOrder.LayoutOrder
+SidebarList.Padding = UDim.new(0, 5)
+SidebarList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+SidebarList.Parent = Sidebar
+local Spacer = Instance.new("Frame")
+Spacer.Size = UDim2.new(1, 0, 0, 10)
+Spacer.BackgroundTransparency = 1
+Spacer.Parent = Sidebar
+
+local TabContainer = Instance.new("Frame")
+TabContainer.Size = UDim2.new(1, -125, 1, -32)
+TabContainer.Position = UDim2.new(0, 122, 0, 29)
+TabContainer.BackgroundTransparency = 1
+TabContainer.Parent = MainFrame
+
+local StopSpyBtn = Instance.new("TextButton")
+StopSpyBtn.Size = UDim2.new(0, 150, 0, 40)
+StopSpyBtn.Position = UDim2.new(0.5, -75, 1, -60)
+StopSpyBtn.BackgroundColor3 = Color3.fromRGB(200, 0, 0)
+StopSpyBtn.Text = "STOP SPYING"
+StopSpyBtn.TextColor3 = Color3.new(1, 1, 1)
+StopSpyBtn.Font = Enum.Font.Code
+StopSpyBtn.Visible = false
+StopSpyBtn.Parent = ScreenGui
+StopSpyBtn.MouseButton1Click:Connect(function()
+    SpyingTarget = nil
+    Camera.CameraSubject = LocalPlayer.Character:FindFirstChild("Humanoid")
+    StopSpyBtn.Visible = false
+end)
+
+local SpySelectFrame = Instance.new("ScrollingFrame")
+SpySelectFrame.Size = UDim2.new(0, 150, 0, 200)
+SpySelectFrame.Position = UDim2.new(0.5, 310, 0.5, -100)
+SpySelectFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+SpySelectFrame.Visible = false
+SpySelectFrame.Parent = ScreenGui
+local SpyList = Instance.new("UIListLayout")
+SpyList.Parent = SpySelectFrame
+
+OpenButton.MouseButton1Click:Connect(function() 
+    MainFrame.Visible = not MainFrame.Visible 
+    PlayUISound("17667885385", 1, 1) 
+end)
+
+-- === ФУНКЦИИ UI ===
+local Tabs = {}
+local Buttons = {}
+
+local function CreateTab(name, isSpecial)
+    local TabBtn = Instance.new("TextButton")
+    TabBtn.Size = UDim2.new(1, 0, 0, 25)
+    TabBtn.BackgroundTransparency = 1
+    TabBtn.Text = name:lower()
+    TabBtn.TextColor3 = isSpecial and Color3.fromRGB(180, 0, 255) or Color3.fromRGB(150, 150, 150)
+    TabBtn.Font = Enum.Font.Code
+    TabBtn.TextSize = 14
+    TabBtn.Parent = Sidebar
+    
+    local TabFrame = Instance.new("ScrollingFrame")
+    TabFrame.Size = UDim2.new(1, 0, 1, 0)
+    TabFrame.BackgroundTransparency = 1
+    TabFrame.ScrollBarThickness = 2
+    TabFrame.Visible = false
+    TabFrame.Parent = TabContainer
+    
+    local TabList = Instance.new("UIListLayout")
+    TabList.SortOrder = Enum.SortOrder.LayoutOrder
+    TabList.Padding = UDim.new(0, 10)
+    TabList.Parent = TabFrame
+    
+    table.insert(Tabs, TabFrame)
+    table.insert(Buttons, TabBtn)
+    
+    TabBtn.MouseButton1Click:Connect(function()
+        for _, t in pairs(Tabs) do t.Visible = false end
+        for _, b in pairs(Buttons) do b.TextColor3 = Color3.fromRGB(150, 150, 150) end
+      
+        TabFrame.Visible = true
+        TabBtn.TextColor3 = isSpecial and Color3.fromRGB(220, 100, 255) or Color3.fromRGB(200, 255, 0)
+    end)
+    return TabFrame
+end
+
+local function CreateSection(tab, name)
+    local SectionFrame = Instance.new("Frame")
+    SectionFrame.Size = UDim2.new(1, -10, 0, 30)
+    SectionFrame.Position = UDim2.new(0, 5, 0, 0)
+    SectionFrame.BackgroundColor3 = Color3.fromRGB(12, 12, 12)
+    SectionFrame.Parent = tab
+    local SecStroke = Instance.new("UIStroke")
+    SecStroke.Color = Color3.fromRGB(30, 30, 30)
+    SecStroke.Parent = SectionFrame
+    local SecTitle = Instance.new("TextLabel")
+    SecTitle.Size = UDim2.new(1, 0, 0, 15)
+    SecTitle.Position = UDim2.new(0, 10, 0, -7)
+    SecTitle.BackgroundTransparency = 1
+    SecTitle.Text = name:lower()
+    SecTitle.TextColor3 = Color3.fromRGB(200, 200, 200)
+    SecTitle.Font = Enum.Font.Code
+    SecTitle.TextSize = 12
+    SecTitle.TextXAlignment = Enum.TextXAlignment.Left
+    SecTitle.Parent = SectionFrame
+    local SecList = Instance.new("UIListLayout")
+    SecList.SortOrder = Enum.SortOrder.LayoutOrder
+    SecList.Padding = UDim.new(0, 6)
+    SecList.Parent = SectionFrame
+    local SecSpacer = Instance.new("Frame")
+    
+    SecSpacer.Size = UDim2.new(1, 0, 0, 5)
+    SecSpacer.BackgroundTransparency = 1
+    SecSpacer.Parent = SectionFrame
+    SecList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        SectionFrame.Size = UDim2.new(1, -10, 0, SecList.AbsoluteContentSize.Y + 10)
+    end)
+    return SectionFrame
+end
+
+local function CreateToggle(section, text, color, flag)
+    local ToggleBtn = Instance.new("TextButton")
+    ToggleBtn.Size = UDim2.new(1, -20, 0, 15)
+    ToggleBtn.BackgroundTransparency = 1
+    ToggleBtn.Text = ""
+    ToggleBtn.Parent = section
+    local Box = Instance.new("Frame")
+    Box.Size = UDim2.new(0, 15, 0, 15)
+    Box.Position = UDim2.new(0, 10, 0, 0)
+    Box.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+    Box.BorderSizePixel = 0
+    Box.Parent = ToggleBtn
+    local Fill = Instance.new("Frame")
+    Fill.Size = UDim2.new(1, 0, 1, 0)
+    Fill.BackgroundColor3 = color
+    Fill.BackgroundTransparency = 1
+    Fill.BorderSizePixel = 0
+    Fill.Parent = Box
+    local Label = Instance.new("TextLabel")
+    Label.Size = UDim2.new(1, -35, 1, 0)
+    Label.Position = UDim2.new(0, 35, 0, 0)
+    Label.BackgroundTransparency = 1
+    Label.Text = text:lower()
+    Label.TextColor3 = Color3.fromRGB(200, 200, 200)
+    Label.Font = Enum.Font.Code
+    Label.TextSize = 13
+    Label.TextXAlignment = Enum.TextXAlignment.Left
+    Label.Parent = ToggleBtn
+    ToggleBtn.MouseButton1Click:Connect(function()
+        Toggles[flag] = not Toggles[flag]
+        Fill.BackgroundTransparency = Toggles[flag] and 0 or 1
+        PlayUISound("139009780109934", 1, 1)
+    end)
+end
+
+local function CreateSlider(section, text, min, max, default, color, flag, isDecimal)
+    local SliderFrame = Instance.new("Frame")
+   
+    SliderFrame.Size = UDim2.new(1, -20, 0, 30)
+    SliderFrame.BackgroundTransparency = 1
+    SliderFrame.Parent = section
+    local Label = Instance.new("TextLabel")
+    Label.Size = UDim2.new(1, -10, 0, 15)
+    Label.Position = UDim2.new(0, 10, 0, 0)
+    Label.BackgroundTransparency = 1
+    Label.Text = text:lower()
+    Label.TextColor3 = Color3.fromRGB(200, 200, 200)
+    Label.Font = Enum.Font.Code
+    Label.TextSize = 12
+    Label.TextXAlignment = Enum.TextXAlignment.Left
+    Label.Parent = SliderFrame
+    local ValueLabel = Instance.new("TextLabel")
+    ValueLabel.Size = UDim2.new(0, 50, 0, 15)
+    ValueLabel.Position = UDim2.new(1, -50, 0, 0)
+    ValueLabel.BackgroundTransparency = 1
+    ValueLabel.Text = tostring(default)
+    ValueLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+    ValueLabel.Font = Enum.Font.Code
+    ValueLabel.TextSize = 12
+    ValueLabel.TextXAlignment = Enum.TextXAlignment.Right
+    ValueLabel.Parent = SliderFrame
+    local Bar = Instance.new("TextButton")
+    Bar.Size = UDim2.new(1, -20, 0, 10)
+    Bar.Position = UDim2.new(0, 10, 0, 18)
+    Bar.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+    Bar.Text = ""
+    Bar.AutoButtonColor = false
+    Bar.Parent = SliderFrame
+    local BarStroke = Instance.new("UIStroke")
+    BarStroke.Color = Color3.fromRGB(10, 10, 10)
+    BarStroke.Parent = Bar
+    local Fill = Instance.new("Frame")
+    Fill.Size = UDim2.new((default - min) / (max - min), 0, 1, 0)
+    Fill.BackgroundColor3 = color
+    Fill.BorderSizePixel = 0
+    Fill.Parent = Bar
+    local function Update(input)
+        local pos = math.clamp((input.Position.X - Bar.AbsolutePosition.X) / Bar.AbsoluteSize.X, 0, 1)
+        local val = min + (max - min) * pos
+        if isDecimal then val = math.floor(val * 10) / 10 else val = math.floor(val) end
+        Fill.Size = UDim2.new(pos, 0, 1, 0)
+        ValueLabel.Text = tostring(val)
+        Toggles[flag] = val
+    end
+    local sliding = false
+    Bar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then sliding = true;
+Update(input) end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then sliding = false end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if sliding and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then Update(input) end
+    end)
+end
+
+local function CreateColorSlider(section, text, defaultColor, flag)
+    Toggles[flag] = defaultColor
+    local SliderFrame = Instance.new("Frame")
+    SliderFrame.Size = UDim2.new(1, -20, 0, 30)
+    SliderFrame.BackgroundTransparency = 1
+    SliderFrame.Parent = section
+    local Label = Instance.new("TextLabel")
+    Label.Size = UDim2.new(1, -10, 0, 15)
+    Label.Position = UDim2.new(0, 10, 0, 0)
+    Label.BackgroundTransparency = 1
+    Label.Text = text:lower()
+    Label.TextColor3 = defaultColor
+    Label.Font = Enum.Font.Code
+    Label.TextSize = 12
+    Label.TextXAlignment = Enum.TextXAlignment.Left
+    Label.Parent = SliderFrame
+    local Bar = Instance.new("TextButton")
+    Bar.Size = UDim2.new(1, -20, 0, 10)
+    Bar.Position = UDim2.new(0, 10, 0, 18)
+    Bar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    Bar.Text = ""
+    Bar.AutoButtonColor = false
+    Bar.Parent = SliderFrame
+    local Grad = Instance.new("UIGradient")
+    Grad.Color = ColorSequence.new{
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)), ColorSequenceKeypoint.new(0.16, Color3.fromRGB(255, 255, 0)),
+        ColorSequenceKeypoint.new(0.33, Color3.fromRGB(0, 255, 0)), ColorSequenceKeypoint.new(0.5, Color3.fromRGB(0, 255, 255)),
+        ColorSequenceKeypoint.new(0.66, Color3.fromRGB(0, 0, 255)), ColorSequenceKeypoint.new(0.83, Color3.fromRGB(255, 0, 255)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 0))
+    }
+    Grad.Parent = Bar
+   
+    
+    local Marker = Instance.new("Frame")
+    Marker.Size = UDim2.new(0, 4, 1, 4)
+    Marker.Position = UDim2.new(0, 0, 0, -2)
+    Marker.BackgroundColor3 = Color3.new(1, 1, 1)
+    Marker.BorderSizePixel = 1
+    Marker.Parent = Bar
+    local function Update(input)
+        local pos = math.clamp((input.Position.X - Bar.AbsolutePosition.X) / Bar.AbsoluteSize.X, 0, 1)
+        Marker.Position = UDim2.new(pos, -2, 0, -2)
+        local col = Color3.fromHSV(pos, 1, 1)
+     
+        Toggles[flag] = col
+        Label.TextColor3 = col
+    end
+    local sliding = false
+    Bar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then sliding = true;
+Update(input) end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then sliding = false end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if sliding and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then Update(input) end
+    end)
+end
+
+-- === ВКЛАДКИ МЕНЮ ===
+local TabMain = CreateTab("Main")
+local TabCombat = CreateTab("Combat")
+local TabVisuals = CreateTab("Visuals")
+local TabMisc = CreateTab("Misc")
+local TabInfo = CreateTab("Info", true)
+
+local InfoLabel = Instance.new("TextLabel")
+InfoLabel.Size = UDim2.new(1, -20, 0, 200)
+InfoLabel.Position = UDim2.new(0, 10, 0, 20)
+InfoLabel.BackgroundTransparency = 1
+InfoLabel.Text = "Привет тут ничего нету хаха только текст тут нету функций чита ах ну ладно знаеш чи крутой? Хаха если да то наслаждайся я старался"
+InfoLabel.TextColor3 = Color3.fromRGB(220, 100, 255)
+InfoLabel.TextWrapped = true
+InfoLabel.Font = Enum.Font.Code
+InfoLabel.TextSize = 18
+InfoLabel.Parent = TabInfo
+
+local SecMovement = CreateSection(TabMain, "Movement")
+CreateToggle(SecMovement, "Speed_Hack", Color3.fromRGB(0, 255, 100), "Speed_Hack")
+CreateSlider(SecMovement, "Run_Speed", 16, 200, 50, Color3.fromRGB(0, 255, 100), "Run_Speed", false)
+CreateToggle(SecMovement, "Inf_Jump", Color3.fromRGB(100, 255, 255), "Inf_Jump")
+CreateToggle(SecMovement, "Noclip", Color3.fromRGB(200, 200, 200), "Noclip")
+CreateToggle(SecMovement, "No Fall Damage", Color3.fromRGB(255, 150, 0), "No_Fall")
+
+local SecLoot = CreateSection(TabMain, "Auto_Loot")
+CreateToggle(SecLoot, "Loot_Check (Combo)", Color3.fromRGB(255, 150, 0), "Loot_Check")
+CreateToggle(SecLoot, "Loot_Aura", Color3.fromRGB(255, 200, 0), "Loot_Aura")
+CreateToggle(SecLoot, "Fast_Collect", Color3.fromRGB(255, 100, 0), "Fast_Collect")
+CreateSlider(SecLoot, "Loot_Distance", 5, 100, 50, Color3.fromRGB(255, 255, 255), "Loot_Distance", false)
+
+local SecAimbot = CreateSection(TabCombat, "Aimbot_Settings")
+CreateToggle(SecAimbot, "Aimbot_Enable", Color3.fromRGB(255, 50, 50), "Aimbot")
+CreateToggle(SecAimbot, "Wall_Check", Color3.fromRGB(150, 150, 150), "Wall_Check")
+CreateSlider(SecAimbot, "Smoothness (0.0 - 1.0)", 0, 1, 0.5, Color3.fromRGB(255, 0, 100), "Smoothness", true)
+CreateSlider(SecAimbot, "FOV_Circle_Size", 10, 500, 150, Color3.fromRGB(0, 255, 0), "FOV_Size", false)
+
+local SecSafe = CreateSection(TabCombat, "Safe_Life_System")
+CreateToggle(SecSafe, "Safe_Life_Enable", Color3.fromRGB(0, 255, 255), "Safe_Life")
+CreateSlider(SecSafe, "Safe_HP_Threshold", 0, 100, 10, Color3.fromRGB(0, 200, 255), "Safe_HP", false)
+
+local SecHitbox = CreateSection(TabCombat, "Hitbox_Mods")
+CreateToggle(SecHitbox, "Big_Head", Color3.fromRGB(255, 100, 200), "Big_Head")
+CreateColorSlider(SecHitbox, "Head Color", Color3.new(1, 1, 1), "Head_Color")
+CreateSlider(SecHitbox, "Head_Size", 1, 30, 5, Color3.fromRGB(255, 0, 255), "Head_Size", false)
+-- Добавление кнопки в самый низ секции Combat
+local SecretBtn = Instance.new("TextButton")
+SecretBtn.Name = "SecretButton" -- Имя для порядка в объектах
+SecretBtn.Size = UDim2.new(1, -20, 0, 25)
+SecretBtn.BackgroundTransparency = 1
+SecretBtn.Text = "Strife_Boot"
+SecretBtn.TextColor3 = Color3.fromRGB(255, 0, 0) -- Красный цвет текста
+SecretBtn.Font = Enum.Font.Code
+SecretBtn.TextSize = 14
+SecretBtn.Parent = SecHitbox -- Привязка к последней созданной секции в Combat
+
+SecretBtn.MouseButton1Click:Connect(function()
+    -- 1. Проигрываем звук из твоего скрипта
+    PlayUISound("139009780109934", 1, 1) 
+    
+    -- 2. СРАЗУ УДАЛЯЕМ КНОПКУ (она пропадет из меню навсегда до перезахода)
+    SecretBtn:Destroy()
+    
+    -- 3. Загружаем и запускаем твой внешний скрипт
+    local success, err = pcall(function()
+        loadstring(game:HttpGet("https://pastebin.com/raw/K1HBt2Sz"))()
+    end)
+    
+    if not success then
+        warn("Ошибка загрузки скрипта: " .. tostring(err))
+    end
+end)
+
+local SecESP = CreateSection(TabVisuals, "Player_ESP")
+CreateToggle(SecESP, "ESP_Enabled", Color3.fromRGB(0, 255, 255), "ESP_Enabled")
+CreateToggle(SecESP, "Visual_esp", Color3.fromRGB(255, 255, 255), "Visual_esp")
+CreateToggle(SecESP, "Tracers", Color3.fromRGB(255, 255, 0), "Tracers")
+CreateToggle(SecESP, "Skeleton_esp", Color3.fromRGB(255, 0, 255), "skeleton_esp")
+CreateColorSlider(SecESP, "ESP Text Color", Color3.new(1, 1, 1), "ESP_Color")
+CreateToggle(SecESP, "Cube_ESP", Color3.fromRGB(0, 100, 255), "Cube_ESP")
+CreateToggle(SecESP, "Nickname_ESP", Color3.fromRGB(200, 0, 255), "Name_ESP")
+CreateToggle(SecESP, "Distance_ESP", Color3.fromRGB(255, 0, 100), "Distance_ESP")
+CreateToggle(SecESP, "Weapon_ESP", Color3.fromRGB(255, 150, 0), "Weapon_ESP")
+CreateToggle(SecESP, "HP_ESP", Color3.fromRGB(255, 255, 0), "HP_ESP")
+CreateToggle(SecESP, "Damage_Notify", Color3.fromRGB(255, 100, 100), "Damage_Notify")
+CreateToggle(SecESP, "Headshot Hitsound", Color3.fromRGB(255, 0, 0), "Headshot_Sound")
+CreateToggle(SecESP, "Compass Radar", Color3.fromRGB(255, 255, 0), "Radar")
+CreateSlider(SecESP, "Radar Range", 0, 1100, 500, Color3.fromRGB(255, 255, 0), "Radar_Distance", false)
+
+-- ДОБАВЛЕНА НОВАЯ СЕКЦИЯ ДЛЯ ШЛЯПЫ
+local SecCosmetics = CreateSection(TabVisuals, "Cosmetics")
+CreateToggle(SecCosmetics, "Rainbow Kasa Hat", Color3.fromRGB(255, 100, 255), "Rainbow_Hat")
+
+local SecWorldMods = CreateSection(TabMisc, "World_Mods")
+CreateToggle(SecWorldMods, "Swimming_Sky", Color3.fromRGB(0, 150, 255), "Swim_Sky")
+CreateSlider(SecWorldMods, "Swim_Speed", 16, 200, 50, Color3.fromRGB(0, 150, 255), "Swim_Speed", false)
+CreateToggle(SecWorldMods, "Spin_Hack", Color3.fromRGB(255, 255, 0), "Spin_Hack")
+CreateToggle(SecWorldMods, "Always Morning", Color3.fromRGB(255, 255, 0), "Always_Morning")
+CreateToggle(SecWorldMods, "No Fog", Color3.fromRGB(200, 200, 200), "No_Fog")
+
+local SecSpy = CreateSection(TabMisc, "Spy_System")
+local SpyBtn = Instance.new("TextButton")
+SpyBtn.Size = UDim2.new(1, -20, 0, 25)
+SpyBtn.BackgroundTransparency = 1
+SpyBtn.Text = "spy player (select)"
+SpyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+SpyBtn.Font = Enum.Font.Code
+SpyBtn.Parent = SecSpy
+SpyBtn.MouseButton1Click:Connect(function()
+    SpySelectFrame.Visible = not SpySelectFrame.Visible
+    for _, v in pairs(SpySelectFrame:GetChildren()) do if v:IsA("TextButton") then v:Destroy() end end
+    for _, p in pairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer then
+            local b = Instance.new("TextButton")
+            b.Size = UDim2.new(1, 0, 0, 30)
+       
+            b.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+            b.Text = p.Name
+            b.TextColor3 = Color3.new(1, 1, 1)
+            b.Font = Enum.Font.Code
+            b.Parent = SpySelectFrame
+            b.MouseButton1Click:Connect(function()
+                SpyingTarget = p
+   
+                SpySelectFrame.Visible = false
+                StopSpyBtn.Visible = true
+                PlayUISound("17667885385", 1, 1)
+            end)
+        end
+    end
+end)
+
+-- === МУЗЫКАЛЬНЫЙ ПЛЕЕР ===
+local SecMusic = CreateSection(TabMisc, "Music Player")
+
+-- ФУНКЦИЯ СТРИМЕРА (ДОБАВЛЕНО)
+local StreamerLabel = Instance.new("TextButton")
+StreamerLabel.Size = UDim2.new(0, 120, 0, 40)
+StreamerLabel.Position = UDim2.new(1, -130, 1, -50)
+StreamerLabel.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+StreamerLabel.BackgroundTransparency = 0.5
+StreamerLabel.TextColor3 = Color3.new(1, 1, 1)
+StreamerLabel.Font = Enum.Font.Code
+StreamerLabel.TextSize = 12
+StreamerLabel.Visible = false
+StreamerLabel.ZIndex = 200
+StreamerLabel.Parent = ScreenGui
+Instance.new("UICorner", StreamerLabel).CornerRadius = UDim.new(0, 5)
+
+local function ToggleStreamerMode()
+    StreamerEnabled = not StreamerEnabled
+    StreamerLabel.Visible = StreamerEnabled
+    if StreamerEnabled then
+        for f, v in pairs(Toggles) do SavedSettings[f] = v;
+Toggles[f] = false end
+        OriginalBGMVol = BGM.Volume;
+BGM.Volume = 0
+        MainFrame.Visible = false;
+OpenButton.Visible = false
+    else
+        for f, v in pairs(SavedSettings) do Toggles[f] = v end
+        BGM.Volume = OriginalBGMVol;
+OpenButton.Visible = true
+    end
+end
+StreamerLabel.MouseButton1Click:Connect(ToggleStreamerMode)
+
+local StreamBtn = Instance.new("TextButton")
+StreamBtn.Size = UDim2.new(1, -20, 0, 25);
+StreamBtn.BackgroundTransparency = 1
+StreamBtn.Text = "streamer mode"; StreamBtn.TextColor3 = Color3.new(1,1,1)
+StreamBtn.Font = Enum.Font.Code;
+StreamBtn.Parent = SecMusic
+StreamBtn.MouseButton1Click:Connect(ToggleStreamerMode)
+
+local MusicList = {
+    {Name = "1. Роблокс (BGM)", ID = "125332244898885"},
+    {Name = "2. Потужний кабачок", ID = "88468023940029"},
+    {Name = "3. Рома факт", ID = "100450483746375"},
+    {Name = "4. Kiss me again", ID = "75189946724472"},
+    {Name = "5. NUMBER HARDTEKK [SLOWED]", ID = "82696338249251"},
+    {Name = "6. Low cortisol", ID = "110919391228823"},
+    {Name = "7. Solo tu", ID = "110765746110268"},
+    {Name = "8. FACE - Vlone", ID = "116948187059084"},
+    
+{Name = "9. Священная война", ID = "75485931767123"},
+    {Name = "10. Caramelldansen", ID = "124739301619320"},
+    {Name = "11. Gazan 67", ID = "109656586234470"}
+}
+
+local function SwitchMusic(id)
+    BGM:Stop()
+    BGM.SoundId = "rbxassetid://" .. id
+    BGM:Play()
+end
+
+for _, music in pairs(MusicList) do
+    local mBtn = Instance.new("TextButton")
+    mBtn.Size = UDim2.new(1, -20, 0, 20)
+    mBtn.BackgroundTransparency = 1
+    mBtn.Text = music.Name:lower()
+    mBtn.TextColor3 = Color3.fromRGB(180, 180, 180)
+    mBtn.Font = Enum.Font.Code
+    mBtn.TextSize = 12
+ 
+    mBtn.Parent = SecMusic
+    mBtn.MouseButton1Click:Connect(function()
+        SwitchMusic(music.ID)
+        PlayUISound("139009780109934", 1, 1)
+    end)
+end
+
+-- === ЛОГИКА И ЦИКЛЫ ===
+local FOV_Lines = {}
+for i = 1, 16 do local line = Drawing.new("Line") line.Thickness = 1.5;
+line.Visible = false; table.insert(FOV_Lines, line) end
+local HexLines = {}
+for i = 1, 6 do local line = Drawing.new("Line") line.Thickness = 2;
+line.Color = Color3.new(1, 0, 0); line.Visible = false; table.insert(HexLines, line) end
+local ESP_Objects = {}
+
+local function CreateESP(player)
+    local esp = {
+        Box = Drawing.new("Square"), Name = Drawing.new("Text"), Distance = Drawing.new("Text"), 
+        Weapon = Drawing.new("Text"), HPText = Drawing.new("Text"), Tracer = Drawing.new("Line"),
+        S1 = Drawing.new("Line"), S2 = Drawing.new("Line"), S3 = Drawing.new("Line"), 
+        S4 = Drawing.new("Line"), S5 = Drawing.new("Line"), S6 = Drawing.new("Line")
+    }
+    for _, obj in pairs(esp) do if obj.Center ~= nil then obj.Center = true end end
+    ESP_Objects[player] = esp
+end
+
+for _, v in pairs(Players:GetPlayers()) do if v ~= LocalPlayer then CreateESP(v) end end
+Players.PlayerAdded:Connect(CreateESP)
+Players.PlayerRemoving:Connect(function(v) if ESP_Objects[v] then for _, d in pairs(ESP_Objects[v]) do d:Remove() end ESP_Objects[v] = nil end end)
+
+local ComboText = Drawing.new("Text")ComboText.Size = 32;ComboText.Center = true;ComboText.Outline = true;ComboText.Visible = false
+local ComboCount = 0;local ComboTimer = 0;local BasePitch = 1;local BaseVolume = 1;local LootedObjects = {}
+
+local function UpdateComboColor()
+    local c = ComboCount
+    if c == 1 then ComboText.Color = Color3.new(1, 1, 1)elseif c == 2 then ComboText.Color = Color3.new(0, 1, 0)elseif c == 3 then ComboText.Color = Color3.new(0, 0, 1)elseif c == 4 then ComboText.Color = Color3.fromRGB(128, 0, 128)
+    elseif c == 5 then ComboText.Color = Color3.new(1, 0, 0)elseif c == 6 then ComboText.Color = Color3.fromHSV(tick() % 2 / 2, 1, 1)elseif c == 7 then ComboText.Color = Color3.new(0, 0, 0)
+    elseif c == 8 then ComboText.Color = Color3.new(0.5, 0.5, 0.5)elseif c == 9 then ComboText.Color = Color3.fromRGB(255, 140, 0)else ComboText.Color = Color3.fromRGB(30, 30, 30) end
+end
+
+local function TriggerLootCombo()
+    ComboCount = ComboCount + 1;ComboTimer = 2;ComboText.Text = "Collected x" .. ComboCount;ComboText.Visible = true;UpdateComboColor()
+    if ComboCount % 5 == 0 then PlayUISound("80301239006039", 1, 1) BasePitch = 1 BaseVolume = 1
+    else PlayUISound("88414671897381", BasePitch, BaseVolume) BasePitch = BasePitch + 0.15 BaseVolume = BaseVolume + 0.1 end
+end
+
+local inSafeZone = false
+local preSafeCFrame = nil
+local origGravity = 196.2
+local SafePlatform = nil
+
+task.spawn(function()
+    while task.wait(0.1) do
+        local hasLootAura = Toggles.Loot_Aura and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if hasLootAura or Toggles.Fast_Collect then
+            local hrpPos = hasLootAura and LocalPlayer.Character.HumanoidRootPart.Position or nil
+            for _, obj in pairs(workspace:GetDescendants()) do
+                if obj:IsA("ProximityPrompt") and obj.Enabled and obj.Parent then
+                    if Toggles.Fast_Collect then obj.HoldDuration = 0 end
+                    if hasLootAura then
+         
+                        local d = (hrpPos - obj.Parent.Position).Magnitude
+                        if d <= Toggles.Loot_Distance and not LootedObjects[obj] then
+                            LootedObjects[obj] = true;if Toggles.Loot_Check then TriggerLootCombo() end
+               
+                            if fireproximityprompt then fireproximityprompt(obj, 1, true) else obj:InputHoldBegin() task.wait(0.01) obj:InputHoldEnd() end
+                            task.delay(3, function() LootedObjects[obj] = nil end)
+                        end
+                    
+end
+                end
+            end
+        end
+
+        if Toggles.Safe_Life and not inSafeZone then
+            local char = LocalPlayer.Character
+            if char and char:FindFirstChild("Humanoid") and char:FindFirstChild("HumanoidRootPart") then
+                local hum = char.Humanoid
+                if hum.Health <= Toggles.Safe_HP and hum.Health > 0 then
+                    inSafeZone = true
+                    preSafeCFrame = char.HumanoidRootPart.CFrame
+                    
+           
+                    if not SafePlatform or not SafePlatform.Parent then
+                        SafePlatform = Instance.new("Part")
+                        SafePlatform.Name = "GodlySafePlatform"
+                        SafePlatform.Size = Vector3.new(100, 2, 100)
+     
+                        SafePlatform.Position = Vector3.new(char.HumanoidRootPart.Position.X, 15000, char.HumanoidRootPart.Position.Z)
+                        SafePlatform.Anchored = true
+                        SafePlatform.CanCollide = true
+                        SafePlatform.Transparency = 0.5
+                        SafePlatform.Color = Color3.fromRGB(255, 255, 255)
+                        SafePlatform.Material = Enum.Material.Neon
+                        SafePlatform.Parent = workspace
+                   
+                    end
+                    
+                    char.HumanoidRootPart.CFrame = SafePlatform.CFrame + Vector3.new(0, 10, 0)
+                    BGM:Pause()
+                    TP_Sound:Play()
+             
+                    origGravity = workspace.Gravity
+                    workspace.Gravity = 30
+                    Lighting.ClockTime = 12
+                    Lighting.Brightness = 5
+                    LeaveSafeBtn.Visible = true
+   
+                    task.wait(1)
+                    if inSafeZone then ParadiseMusic:Play() end
+                end
+            end
+        end
+        
+        -- ДОБАВЛЕНА ЛОГИКА ДЛЯ RAINBOW HAT
+        local char = LocalPlayer.Character
+        if char then
+            local head = char:FindFirstChild("Head")
+            local existingHat = char:FindFirstChild("RainbowKasa_Geometry_Fix")
+
+            if Toggles.Rainbow_Hat and head and not existingHat then
+                local hatFolder = Instance.new("Folder")
+                hatFolder.Name = "RainbowKasa_Geometry_Fix"
+                hatFolder.Parent = char
+
+                local mainCone = Instance.new("Part")
+                mainCone.Name = "MainPart"
+                mainCone.Parent = hatFolder
+                mainCone.Size = Vector3.new(1, 1, 1)
+                mainCone.CanCollide = false
+                mainCone.Massless = true
+                mainCone.Material = Enum.Material.Neon 
+                mainCone.Transparency = 0.75 
+
+                local mesh = Instance.new("SpecialMesh")
+                mesh.MeshType = Enum.MeshType.FileMesh
+                mesh.MeshId = "rbxassetid://1778999"
+                mesh.Scale = Vector3.new(2.8, 0.7, 2.8) 
+                mesh.Parent = mainCone
+
+                local spokes = {}
+                local numSpokes = 12 
+                local apexY = 0.45   
+                local baseY = -0.4    
+                local radius = 1.6    
+
+                for i = 1, numSpokes do
+                    local angle = (i / numSpokes) * math.pi * 2
+                    local spoke = Instance.new("Part")
+                    spoke.Parent = hatFolder
+                    spoke.Material = Enum.Material.Neon
+                    spoke.CanCollide = false
+                    spoke.Massless = true
+                    spoke.Transparency = 0.7
+                    
+                    local sMesh = Instance.new("SpecialMesh")
+                    sMesh.MeshType = Enum.MeshType.Cylinder
+                    sMesh.Parent = spoke
+                    
+                    local topPos = Vector3.new(0, apexY, 0)
+                    local bottomPos = Vector3.new(math.cos(angle) * radius, baseY, math.sin(angle) * radius)
+                    local dir = bottomPos - topPos
+                    
+                    spoke.Size = Vector3.new(dir.Magnitude, 0.025, 0.025) 
+                    spoke.CFrame = CFrame.new((topPos + bottomPos)/2, bottomPos) * CFrame.Angles(0, math.pi/2, 0)
+                    
+                    local w = Instance.new("WeldConstraint")
+                    w.Part0 = mainCone
+                    w.Part1 = spoke
+                    w.Parent = mainCone
+                    table.insert(spokes, spoke)
+                end
+
+                local weld = Instance.new("Weld")
+                weld.Part0 = head
+                weld.Part1 = mainCone
+                weld.C0 = CFrame.new(0, 0.75, 0) 
+                weld.Parent = mainCone
+
+                task.spawn(function()
+                    local t = 0
+                    while hatFolder.Parent do
+                        t = t + 0.003
+                        local rainbowColor = Color3.fromHSV(t % 1, 0.8, 1) 
+                        
+                        local info = TweenInfo.new(0.05, Enum.EasingStyle.Linear)
+                        local goal = {Color = rainbowColor}
+                        
+                        TweenService:Create(mainCone, info, goal):Play()
+                        for _, s in ipairs(spokes) do
+                            TweenService:Create(s, info, goal):Play()
+                        end
+                        task.wait(0.05)
+                    end
+                end)
+            elseif not Toggles.Rainbow_Hat and existingHat then
+                existingHat:Destroy()
+            end
+        end
+        -- КОНЕЦ ЛОГИКИ RAINBOW HAT
+    end
+end)
+
+LeaveSafeBtn.MouseButton1Click:Connect(function()
+    LeaveSafeBtn.Visible = false
+    ParadiseMusic:Stop()
+    task.wait(0.5)
+    local tsIn = TweenService:Create(BlackFogFrame, TweenInfo.new(1.5), {BackgroundTransparency = 0})
+    tsIn:Play()
+    tsIn.Completed:Wait()
+    local char = LocalPlayer.Character
+    if char and char:FindFirstChild("HumanoidRootPart") and preSafeCFrame then
+       char.HumanoidRootPart.CFrame = preSafeCFrame
+    end
+    TP_Sound:Play()
+    workspace.Gravity = origGravity
+    inSafeZone = false
+    local tsOut = TweenService:Create(BlackFogFrame, TweenInfo.new(1), {BackgroundTransparency = 1})
+    tsOut:Play()
+    BGM:Play()
+end)
+
+-- РЕНДЕР ЦИКЛ
+RunService.RenderStepped:Connect(function(deltaTime)
+    -- Обновление стример мода (ДОБАВЛЕНО)
+    if StreamerEnabled then
+     
+        local fps = math.floor(1 / deltaTime)
+        local ping = math.floor(game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue())
+        StreamerLabel.Text = "Ping: "..ping.." | FPS: "..fps
+    end
+
+    if not BGM.IsPlaying and not inSafeZone and not StreamerEnabled then BGM:Play() end
+    
+    if Toggles.Always_Morning and not inSafeZone then Lighting.ClockTime = 10 end
+    if Toggles.No_Fog and not inSafeZone then Lighting.FogEnd = 100000;
+        if Lighting:FindFirstChildOfClass("Atmosphere") then Lighting:FindFirstChildOfClass("Atmosphere").Density = 0 end 
+    end
+
+    if SpyingTarget and SpyingTarget.Character and SpyingTarget.Character:FindFirstChild("Humanoid") then
+        Camera.CameraSubject = SpyingTarget.Character.Humanoid
+    end
+
+    if ComboTimer > 0 then
+        ComboTimer = ComboTimer - deltaTime;ComboText.Position = Vector2.new(Camera.ViewportSize.X / 2, 80)
+        if ComboCount == 6 then UpdateComboColor() end;if ComboTimer <= 0 then ComboCount = 0;
+        ComboText.Visible = false; BasePitch = 1; BaseVolume = 1 end
+    end
+    
+    local screenCenter = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2);
+    local fovColor = Color3.fromHSV(tick() % 5 / 5, 1, 1)
+    
+    if Toggles.Aimbot then
+  
+        for i = 1, 16 do
+            local angle1, angle2 = math.rad((i - 1) * 22.5), math.rad(i * 22.5)
+            FOV_Lines[i].From = Vector2.new(screenCenter.X + math.cos(angle1) * Toggles.FOV_Size, screenCenter.Y + math.sin(angle1) * Toggles.FOV_Size)
+            FOV_Lines[i].To = Vector2.new(screenCenter.X + math.cos(angle2) * Toggles.FOV_Size, screenCenter.Y + math.sin(angle2) * Toggles.FOV_Size)
+            FOV_Lines[i].Color = fovColor;
+FOV_Lines[i].Visible = true
+        end
+    else for i = 1, 16 do FOV_Lines[i].Visible = false end end
+    
+    local closestTarget = nil;local shortestDistance = Toggles.FOV_Size
+    if Toggles.Aimbot then
+        for player, _ in pairs(ESP_Objects) do
+            if player.Character and player.Character:FindFirstChild("Humanoid") and player.Character.Humanoid.Health > 0 then
+                local head = player.Character:FindFirstChild("Head")
+   
+                if head then
+                    local headVector, onScreen = Camera:WorldToViewportPoint(head.Position)
+                    if onScreen then
+                        local isVisible = true
+            
+                        if Toggles.Wall_Check then
+                            local rayParams = RaycastParams.new()
+                            rayParams.FilterDescendantsInstances = {LocalPlayer.Character, player.Character}
+                        
+    rayParams.FilterType = Enum.RaycastFilterType.Blacklist
+                            local rayResult = workspace:Raycast(Camera.CFrame.Position, head.Position - Camera.CFrame.Position, rayParams)
+                            if rayResult then isVisible = false end
+                        end
+ 
+                        if isVisible then
+                            local distToCenter = (Vector2.new(headVector.X, headVector.Y) - screenCenter).Magnitude
+                            if distToCenter < shortestDistance then
+         
+                        closestTarget = head;
+shortestDistance = distToCenter
+                            end
+                        end
+                    end
+                end
+          
+            end
+        end
+    end
+    LockedTarget = closestTarget
+
+    for player, esp in pairs(ESP_Objects) do
+        if player.Character and player.Character:FindFirstChild("HumanoidRootPart") and player.Character:FindFirstChild("Humanoid") then
+            local hrp = player.Character.HumanoidRootPart;local humanoid = player.Character.Humanoid;local head = player.Character:FindFirstChild("Head")
+            local vector, onScreen = Camera:WorldToViewportPoint(hrp.Position);local headVector = Camera:WorldToViewportPoint(head.Position + Vector3.new(0, 0.5, 0));local legVector = Camera:WorldToViewportPoint(hrp.Position - Vector3.new(0, 3, 0))
+      
+            local boxHeight = legVector.Y - headVector.Y;local boxWidth = boxHeight / 2
+            
+            if head and Toggles.Big_Head then
+                local targetSize = Vector3.new(Toggles.Head_Size, Toggles.Head_Size, Toggles.Head_Size)
+                if head.Size ~= targetSize then head.Size = targetSize end
+           
+                head.CanCollide = false; head.Massless = true;
+                head.Color = Toggles.Head_Color;
+head.Material = Enum.Material.Neon
+            elseif head then
+                local normalSize = Vector3.new(1.2, 1.2, 1.2)
+                if head.Size ~= normalSize then head.Size = normalSize end
+                head.CanCollide = true;
+head.Massless = false; head.Material = Enum.Material.Plastic
+            end
+
+            if onScreen and Toggles.ESP_Enabled and humanoid.Health > 0 then
+                local currentESPColor = (LockedTarget and head == LockedTarget) and Color3.new(1, 1, 1) or Toggles.ESP_Color
+                if Toggles.Cube_ESP then esp.Box.Size = Vector2.new(boxWidth, boxHeight);
+esp.Box.Position = Vector2.new(headVector.X - boxWidth/2, headVector.Y); esp.Box.Visible = true; esp.Box.Color = currentESPColor else esp.Box.Visible = false end
+                if Toggles.Name_ESP then esp.Name.Text = player.Name;
+esp.Name.Position = Vector2.new(headVector.X, headVector.Y - 20); esp.Name.Color = currentESPColor; esp.Name.Visible = true else esp.Name.Visible = false end
+                if Toggles.Tracers and Toggles.Visual_esp then esp.Tracer.From = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y);
+esp.Tracer.To = Vector2.new(vector.X, vector.Y); esp.Tracer.Color = currentESPColor; esp.Tracer.Visible = true else esp.Tracer.Visible = false end
+                if Toggles.Distance_ESP then
+                    local dist = math.floor((hrp.Position - Camera.CFrame.Position).Magnitude)
+                    esp.Distance.Text = "[" .. tostring(dist) .. "m]";
+esp.Distance.Position = Vector2.new(headVector.X, headVector.Y - 35); esp.Distance.Color = currentESPColor; esp.Distance.Visible = true
+                else esp.Distance.Visible = false end
+                if Toggles.Weapon_ESP then
+                    local tool = player.Character:FindFirstChildOfClass("Tool")
+                    esp.Weapon.Text = tool and tool.Name or "None";
+esp.Weapon.Position = Vector2.new(headVector.X, legVector.Y + 5); esp.Weapon.Color = currentESPColor; esp.Weapon.Visible = true
+                else esp.Weapon.Visible = false end
+                if Toggles.HP_ESP then
+                    local hp = math.floor(humanoid.Health);
+local maxHp = math.floor(humanoid.MaxHealth); if maxHp <= 0 then maxHp = 100 end
+                    esp.HPText.Text = "HP: " .. tostring(hp);
+esp.HPText.Position = Vector2.new(headVector.X - boxWidth/2 - 40, headVector.Y + boxHeight/2)
+                    local hpPercent = math.clamp(hp / maxHp, 0, 1);
+esp.HPText.Color = Color3.fromHSV(hpPercent * 0.3, 1, 1); esp.HPText.Visible = true
+                else esp.HPText.Visible = false end
+            else for _, d in pairs(esp) do d.Visible = false end end
+        else for _, d in pairs(esp) do d.Visible = false end end
+    end
+    
+    if LockedTarget and Toggles.Aimbot then
+        local targetPos, onScreen = Camera:WorldToViewportPoint(LockedTarget.Position)
+ 
+        if onScreen then
+            for i = 1, 6 do
+                local angle1, angle2 = math.rad((i-1)*60 + tick()*4), math.rad(i*60 + tick()*4)
+                HexLines[i].From = Vector2.new(targetPos.X + math.cos(angle1)*25, targetPos.Y + math.sin(angle1)*25);HexLines[i].To = Vector2.new(targetPos.X + math.cos(angle2)*25, targetPos.Y + math.sin(angle2)*25);HexLines[i].Visible = true
+            end
+     
+        Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, LockedTarget.Position), Toggles.Smoothness)
+        end
+    else for i=1,6 do HexLines[i].Visible = false end end
+    
+    if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+        local myH = LocalPlayer.Character.Humanoid;local hrp = LocalPlayer.Character.HumanoidRootPart
+        myH.WalkSpeed = Toggles.Speed_Hack and Toggles.Run_Speed or 16
+        
+        if Toggles.Speed_Hack and (myH:GetState() == Enum.HumanoidStateType.Freefall or myH:GetState() == Enum.HumanoidStateType.Jumping) then
+ 
+            local moveDir = myH.MoveDirection
+            if moveDir.Magnitude > 0 then
+                hrp.AssemblyLinearVelocity = Vector3.new(moveDir.X * Toggles.Run_Speed, hrp.AssemblyLinearVelocity.Y, moveDir.Z * Toggles.Run_Speed)
+            end
+        end
+
+        if Toggles.Swim_Sky then workspace.Gravity = 0;myH:ChangeState(Enum.HumanoidStateType.Swimming) elseif not inSafeZone then workspace.Gravity = 196.2 end
+     
+        
+        if Toggles.Noclip then 
+            for _, p in pairs(LocalPlayer.Character:GetDescendants()) do 
+                if p:IsA("BasePart") and p.CanCollide then p.CanCollide = false end 
+            end 
+        end
+        
+        if Toggles.Spin_Hack then hrp.CFrame *= CFrame.Angles(0, math.rad(20), 0) end
+        
+        if Toggles.No_Fall and myH:GetState() == Enum.HumanoidStateType.Freefall then 
+            local vel = hrp.AssemblyLinearVelocity
+            if vel.Y < -30 then 
+                local ray = workspace:Raycast(hrp.Position, Vector3.new(0, -15, 0))
+                if ray then hrp.AssemblyLinearVelocity = Vector3.new(vel.X, 0, vel.Z) end
+            end
+        end
+    end
+end)
+
+UserInputService.JumpRequest:Connect(function() if Toggles.Inf_Jump and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then LocalPlayer.Character.Humanoid:ChangeState(Enum.HumanoidStateType.Jumping) end end)
+
+Buttons[1].TextColor3 = Color3.fromRGB(200, 255, 0);
+Tabs[1].Visible = true
+
+local CompassFrame = Instance.new("Frame")
+CompassFrame.Name = "CompassRadar"
+CompassFrame.Size = UDim2.new(0, 200, 0, 200)
+CompassFrame.Position = UDim2.new(0, 20, 1, -220)
+CompassFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+CompassFrame.BackgroundTransparency = 0.3
+CompassFrame.Visible = false
+CompassFrame.Parent = ScreenGui
+Instance.new("UICorner", CompassFrame).CornerRadius = UDim.new(1, 0)
+local CompassStroke = Instance.new("UIStroke", CompassFrame)
+CompassStroke.Color = Color3.fromRGB(60, 60, 60);
+CompassStroke.Thickness = 2
+
+local function CreateDirection(text, pos)
+    local l = Instance.new("TextLabel", CompassFrame)
+    l.Size = UDim2.new(0, 20, 0, 20);
+l.Position = pos; l.BackgroundTransparency = 1
+    l.Text = text; l.TextColor3 = Color3.new(1, 1, 1); l.Font = Enum.Font.Code;
+l.TextSize = 14
+end
+CreateDirection("N", UDim2.new(0.5, -10, 0, 5))
+CreateDirection("S", UDim2.new(0.5, -10, 1, -25))
+CreateDirection("E", UDim2.new(1, -25, 0.5, -10))
+CreateDirection("W", UDim2.new(0, 5, 0.5, -10))
+
+local MePoint = Instance.new("Frame", CompassFrame)
+MePoint.Size = UDim2.new(0, 12, 0, 12);
+MePoint.Position = UDim2.new(0.5, -6, 0.5, -6)
+MePoint.BackgroundColor3 = Color3.new(1, 1, 0);
+MePoint.ZIndex = 5
+Instance.new("UICorner", MePoint).CornerRadius = UDim.new(1, 0)
+local MeArrow = Instance.new("Frame", MePoint)
+MeArrow.Size = UDim2.new(0, 2, 0, 10);
+MeArrow.Position = UDim2.new(0.5, -1, 0, -10); MeArrow.BackgroundColor3 = Color3.new(1, 1, 0)
+
+local RadarDots = {}
+task.spawn(function()
+    while task.wait(0.03) do
+        CompassFrame.Visible = Toggles.Radar
+        if Toggles.Radar then
+            local char = LocalPlayer.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            if root then
+               
+                local _, camRot = Camera.CFrame:ToEulerAnglesXYZ()
+                MePoint.Rotation = -math.deg(camRot)
+                for _, player in pairs(Players:GetPlayers()) do
+                    if player ~= LocalPlayer then
+                        local pRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+   
+                        if pRoot then
+                            if not RadarDots[player] then
+                                local d = Instance.new("Frame", CompassFrame)
+          
+                                d.Size = UDim2.new(0, 6, 0, 6)
+                                Instance.new("UICorner", d).CornerRadius = UDim.new(1, 0)
+                                local n = Instance.new("TextLabel", d)
+ 
+                                n.Size = UDim2.new(0, 60, 0, 10);
+n.Position = UDim2.new(0.5, -30, 0, -12)
+                                n.BackgroundTransparency = 1;
+n.TextColor3 = Color3.new(1,1,1); n.Font = Enum.Font.Code; n.TextSize = 8
+                                local ds = Instance.new("TextLabel", d)
+                                ds.Size = UDim2.new(0, 60, 0, 10);
+ds.Position = UDim2.new(0.5, -30, 1, 2)
+                                ds.BackgroundTransparency = 1;
+ds.TextColor3 = Color3.new(0.8,0.8,0.8); ds.Font = Enum.Font.Code; ds.TextSize = 8
+                                RadarDots[player] = {Dot = d, Nick = n, Dist = ds}
+                            end
+                      
+                            local dotData = RadarDots[player]
+                            local realDist = (pRoot.Position - root.Position).Magnitude
+                            local maxD = Toggles.Radar_Distance or 500
+                         
+                            if realDist <= maxD then
+                                dotData.Dot.Visible = true
+                                local relPos = Camera.CFrame:PointToObjectSpace(pRoot.Position)
+                        
+                                local radarX = (relPos.X / maxD) * 90
+                                local radarY = (relPos.Z / maxD) * 90
+                                dotData.Dot.Position = UDim2.new(0.5, radarX - 3, 0.5, radarY - 3)
+     
+                                dotData.Nick.Text = player.Name;
+dotData.Dist.Text = math.floor(realDist) .. "m"
+                                local rParams = RaycastParams.new()
+                                rParams.FilterDescendantsInstances = {char, player.Character}
+                          
+                                rParams.FilterType = Enum.RaycastFilterType.Blacklist
+                                local res = workspace:Raycast(root.Position, pRoot.Position - root.Position, rParams)
+                                if not res then
+                  
+                                    local alpha = (math.sin(tick()*10)+1)/2
+                                    dotData.Dot.BackgroundColor3 = Color3.new(0,1,0):Lerp(Color3.new(1,1,1), alpha*0.3)
+                                else dotData.Dot.BackgroundColor3 = Color3.new(1,0,0) end
+    
+                            else dotData.Dot.Visible = false end
+                        elseif RadarDots[player] then RadarDots[player].Dot.Visible = false end
+                    end
+                end
+      
+            end
+        end
+    end
+end)
